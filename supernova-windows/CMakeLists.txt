@@ -110,6 +110,15 @@ add_onemath_blas_dll(onemath_blas_openblas
 )
 target_link_libraries(onemath_blas_openblas PRIVATE windows_openblas)
 
+# OpenBLAS is a host library. Upstream's host_task fallback uses single_task;
+# generic SSCP would put calls to external CBLAS symbols into the Windows JIT
+# DLL, whose linker does not receive the OpenBLAS import library. Build only
+# this adapter with the native CPU flow, preserving generic for cuBLAS and
+# the dispatcher. Keep the same AdaptiveCpp runtime and host compiler/ABI.
+include("${CMAKE_CURRENT_SOURCE_DIR}/OpenBlasHostFlow.cmake")
+supernova_openblas_host_flow(onemath_blas_openblas)
+
+
 set(cublas_root "${blas_root}/backends/cublas")
 add_onemath_blas_dll(onemath_blas_cublas
     "${cublas_root}/cublas_level1.cpp"

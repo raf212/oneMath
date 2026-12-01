@@ -45,3 +45,29 @@ The current SuperNova CLI and core CMake have explicit Windows guards for oneMat
 Some integrated LLVM/AdaptiveCpp installations report the LLVM version (for example 20.1.8) as `AdaptiveCpp_VERSION`. The adapter validates the installed `etc/AdaptiveCpp/acpp-core.json` release fields instead; it accepts a mismatch only when the metadata identifies an integrated build and the reported package version equals the selected compiler version. No upstream or installed dependency files are rewritten. The installed oneMath package validates the real AdaptiveCpp release and Clang version again when consumed. Use the same AdaptiveCpp installation for build and use. For a nonstandard layout, pass `SUPERNOVA_ADAPTIVECPP_PREFIX` to CMake; Build.ps1 passes it automatically.
 
 Run with a new `-BuildRoot` if switching toolchains or if an earlier build left a stale package. The preflight is a compile/link check; the two GEMM tests are the actual runtime validation. This adapter remains experimental until both native Windows tests pass.
+
+
+## Windows CPU JIT linker workaround
+
+The verified v2 configuration compiled and installed all three DLLs and passed
+CUDA GEMM, but CPU GEMM failed during `LLVMToHost` JIT linking with an unresolved
+`cblas_sgemm` diagnostic. The upstream OpenBLAS helper falls back to `single_task`
+when `host_task` is not available. In generic SSCP, the native OpenBLAS call can
+therefore reach the runtime linker, which does not receive the normal OpenBLAS
+import library. The adapter now selects `omp.library-only` just for the OpenBLAS
+DLL's compiler and linker launchers, using the same integrated clang++ and
+AdaptiveCpp runtime. The dispatcher, cuBLAS DLL and consumer probe retain
+`generic`. This does not change the OpenBLAS numerical code or queue semantics.
+The launcher helper checks its expected format and tracks the changed rule as an
+object dependency. A future AdaptiveCpp integration change fails clearly rather
+than silently building the wrong flow.
+
+Re-run Build.ps1 with the same dependencies and a new `-BuildRoot` (e.g.
+`build-onemath-windows-v3`). Verify the OpenBLAS target commands contain
+`--acpp-targets=omp.library-only` and the cuBLAS target commands contain
+`--acpp-targets=generic`. Require both original CTest GEMM tests to pass; no
+assertion, expected result, or failure status has been changed. For additional
+runtime linker diagnostics set `ACPP_DEBUG_LEVEL=3` before invoking CTest. Use
+`ctest --test-dir <build-root>/probe -V --no-tests=error` to see both test outputs.
+This workaround is a candidate until tested on native Windows; the combined
+compilation flows and runtime ABI must be verified there.
